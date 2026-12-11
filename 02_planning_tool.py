@@ -2,7 +2,7 @@ from deepagents import create_deep_agent
 from langchain.agents.middleware import TodoListMiddleware
 from models import model
 
-# deepagents>=0.7 no longer adds the planning tool by default (0.6.8, used in the book, did).
+# deepagents>=0.7 no longer adds the planning tool by default (0.6.x did).
 # TodoListMiddleware puts write_todos back.
 agent = create_deep_agent(model=model, middleware=[TodoListMiddleware()])
 

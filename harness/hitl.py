@@ -1,4 +1,4 @@
-"""Human-in-the-loop tools for long-running deep agents (p. 193).
+"""Human-in-the-loop tools for long-running deep agents.
 
 Deep agents "can pause execution, ask for user input, and resume once they get it". Two
 LangGraph mechanisms make that possible, and both need a checkpointer to hold the paused

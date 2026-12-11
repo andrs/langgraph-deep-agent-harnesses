@@ -1,6 +1,6 @@
 """Three ways to put the same model to work, from building blocks to a full harness.
 
-The book (p. 194): *frameworks* hand you building blocks, *runtimes* manage execution, and a
+In short: *frameworks* hand you building blocks, *runtimes* manage execution, and a
 *harness* has already done the assembly work. Each builder below runs the same task with
 the same model, so any difference in the result comes from the layer around the model.
 

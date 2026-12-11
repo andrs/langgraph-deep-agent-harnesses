@@ -20,7 +20,7 @@
 
 > **Agent = Model + Harness.** The model supplies intelligence. The harness supplies everything else: planning, delegation, context management, durable state, and constraints that actually hold.
 
-This project is part of a larger book repository. It goes from the five scripts printed in the book (**01–05**) to a production-structured harness with security guardrails (**06–07**), then turns the book's framing sections into **measured experiments** with a known correct answer (**08–10**).
+This project goes from five minimal scripts, each adding one Deep Agents capability (**01–05**), to a production-structured harness with security guardrails (**06–07**), then to **measured experiments** with a known correct answer (**08–10**): why shallow agents break down, what makes an agent long-running, and why the harness matters as much as the model.
 
 ---
 
@@ -253,7 +253,7 @@ uv run python -c "from dotenv import load_dotenv; load_dotenv(); from langchain_
 
 ## 🧪 Examples
 
-### 📖 Book examples (pp. 196–213)
+### 📖 Core capabilities
 
 | Script | Demonstrates | What changes |
 |---|---|---|
@@ -271,9 +271,9 @@ uv run python -c "from dotenv import load_dotenv; load_dotenv(); from langchain_
 | `uv run python 07_security_guardrails.py` | 29 offline checks: traversal, authorization, injection labels, redaction |
 | `uv run python 07_security_guardrails.py --live` | Plus a live indirect prompt injection scenario |
 
-### 📊 Measured experiments (book pp. 192–194)
+### 📊 Measured experiments
 
-| Command | Book section |
+| Command | Topic |
 |---|---|
 | `uv run python 08_shallow_agent_limits.py [4,8,16]` | Shallow agents and their limitations |
 | `uv run python 09_long_running_agent.py [--auto] [--pause-at-first] [--resume ID]` | Deep Agents: pause, ask, resume |
@@ -291,7 +291,7 @@ uv run python -c "from dotenv import load_dotenv; load_dotenv(); from langchain_
 | 8 | 9 | 14,238 | 65,573 | 100 |
 | 16 | 17 | 28,379 | 243,614 | 100 |
 
-Four times the work cost **12.9×** the tokens, because every step re-sends the whole history. That is the book's Figure 7.4, which the script prints as a chart.
+Four times the work cost **12.9×** the tokens, because every step re-sends the whole history. The script prints this context accumulation as a chart.
 
 **10: same model, same 16 reports, three layers.**
 
@@ -305,16 +305,15 @@ Four times the work cost **12.9×** the tokens, because every step re-sends the 
 
 ---
 
-## ⚠️ Differences from the Book
+## ⚠️ Version Notes
 
-The book was verified on `deepagents==0.6.8`. This project uses the latest releases (exact versions in `uv.lock`). Two behaviors changed:
+This project uses the latest releases (exact versions in `uv.lock`). Two behaviors differ from older `deepagents` 0.6.x examples you may find elsewhere:
 
 | Change | What this repo does |
 |---|---|
 | 🧭 `write_todos` is no longer added by default (deepagents ≥ 0.7) | `02` passes `middleware=[TodoListMiddleware()]` |
 | 💬 `gpt-5.6-sol` only accepts tool calls with reasoning on the Responses API, which returns content blocks | Scripts read answers with `.text` instead of `.content` |
 
-See also [`../ERRATA.md`](../ERRATA.md) for corrections to the printed code.
 
 ---
 
@@ -329,9 +328,9 @@ project-agent-harnesses/
 ├── 05_system_prompt.py         # OrderDesk persona: scope and boundaries
 ├── 06_secure_deep_agent.py     # full harness: research → report
 ├── 07_security_guardrails.py   # 29 offline checks (+ --live injection test)
-├── 08_shallow_agent_limits.py  # p.192: context accumulation vs. horizon
-├── 09_long_running_agent.py    # p.193: ask_user, approval, SQLite resume
-├── 10_application_layer.py     # p.194: one call vs. runtime vs. harness
+├── 08_shallow_agent_limits.py  # shallow limits: context accumulation vs. horizon
+├── 09_long_running_agent.py    # long-running: ask_user, approval, SQLite resume
+├── 10_application_layer.py     # application layer: one call vs. runtime vs. harness
 ├── models.py                   # the ONE place the model is named
 ├── harness/
 │   ├── agent.py                # DeepAgentHarness: run / resume / pending
@@ -358,7 +357,7 @@ project-agent-harnesses/
 
 Contributions are welcome. Keep the teaching intent intact:
 
-1. 📖 **Scripts 01–05 mirror the printed book.** Keep them short and linear, and record deliberate deviations in this README or `../ERRATA.md`.
+1. 📖 **Scripts 01–05 are minimal teaching examples.** Keep them short and linear, one capability per script.
 2. 🧩 **Put reusable logic in `harness/`** and keep `harness/__init__.py` import-free, because `models.py` imports `harness.tracing`.
 3. 🔒 **Security changes need a check.** Add a case to `07_security_guardrails.py`, preferably an offline one using the scripted model.
 4. 🧪 **Before opening a PR**, run the offline checks plus any script you touched:

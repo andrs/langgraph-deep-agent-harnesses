@@ -1,4 +1,4 @@
-"""Shallow agents and their limitations (p. 192).
+"""Shallow agents and their limitations.
 
 A plain ReAct loop (decide -> call a tool -> append the observation -> repeat) runs the same
 audit task at growing horizons: 4, 8, then 16 incident reports. The reports form a linked
@@ -6,7 +6,7 @@ chain (each names the next), so the work is sequential, like research where each
 decides the next step. Nothing ever leaves the loop's context, so every model call re-sends
 everything read so far. We measure:
 
-- context size per model call (the book's Figure 7.4, "context accumulation")
+- context size per model call ("context accumulation")
 - total input tokens, the cost proxy: each call re-sends a longer history, so total cost
   grows roughly quadratically with the horizon (4x the reports ~ 13x the tokens)
 - accuracy against a known correct answer. A strong model often still scores well at these
@@ -55,7 +55,7 @@ for n, _, peak, total, _, _ in rows[1:]:
     print(f"  {n // base_n}x the work -> {total / base_total:.1f}x the input tokens, {peak / (rows[0][2] or 1):.1f}x the peak context")
 
 longest = HORIZONS[-1]
-print("\n" + meters[longest].chart("shallow", title=f"Context accumulation, {longest} reports (Figure 7.4)"))
+print("\n" + meters[longest].chart("shallow", title=f"Context accumulation, {longest} reports"))
 
 print("\nScore detail (SEV1 set F1, confirmed-root-cause accuracy, per-service count accuracy):")
 for n, *_, graded in rows:

@@ -1,4 +1,4 @@
-"""Innovation at the application layer (p. 194): Agent = Model + Harness.
+"""Innovation at the application layer: Agent = Model + Harness.
 
 Same model, same task, same tools, three layers around the model:
 

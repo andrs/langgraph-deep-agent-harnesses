@@ -3,7 +3,7 @@
 Each model call re-sends the whole conversation, so `input_tokens` of call N is the size
 of the agent's context window at step N. In a shallow ReAct loop it only grows; in a deep
 agent the orchestrator stays small because subagents absorb raw tool output in their own,
-short-lived contexts (Figure 7.4 vs. context isolation).
+short-lived contexts (context accumulation vs. context isolation).
 """
 
 from __future__ import annotations
@@ -76,7 +76,7 @@ class ContextMeter(BaseCallbackHandler):
         return (self.ended or time.time()) - self.started
 
     def chart(self, agent: str | None = None, width: int = 48, title: str | None = None) -> str:
-        """ASCII bar chart of context size per model call (the book's Figure 7.4)."""
+        """ASCII bar chart of context size per model call (context accumulation)."""
         calls = self.for_agent(agent)
         if not calls:
             return "(no model calls)"

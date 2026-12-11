@@ -40,7 +40,7 @@ Expect `All 29 offline checks passed.`
 
 ## 5. Run every example
 
-### Book examples, 01–05 (pp. 196–213)
+### Core capabilities, 01–05
 
 | Command | What it does | API |
 |---|---|---|
@@ -59,7 +59,7 @@ Expect `All 29 offline checks passed.`
 | `uv run python 07_security_guardrails.py` | 29 offline checks: path traversal, tool authorization, injection labelling, redaction | no |
 | `uv run python 07_security_guardrails.py --live` | Offline checks, plus a live prompt-injection scenario | yes |
 
-### Measured experiments, 08–10 (pp. 192–194)
+### Measured experiments, 08–10
 
 | Command | What it does | API |
 |---|---|---|

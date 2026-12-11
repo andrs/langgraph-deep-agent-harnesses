@@ -1,4 +1,4 @@
-"""Deep Agents (p. 193): long-running work that can pause, ask a human, and resume.
+"""Deep Agents: long-running work that can pause, ask a human, and resume.
 
 A deep research agent takes a deliberately broad request. Along the way it:
 
