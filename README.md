@@ -1,99 +1,385 @@
-# Chapter 7: Agent Harnesses and Deep Agents
+<div align="center">
 
-Scripts 01–05 add one LangChain Deep Agents capability at a time, as in the book. Scripts 06–07 combine all of them in a harness with security guardrails (`harness/`). Scripts 08–10 cover the chapter's framing sections (pp. 192–194) as measured experiments: why shallow agents break down, what makes a deep agent long-running, and why the harness matters as much as the model.
+# 🤖 Agent Harnesses & Deep Agents
 
-| Script | What it demonstrates | What changes |
-|---|---|---|
-| `01_bare_agent.py` | The assembled harness and the invoke contract | Nothing, just a model |
-| `02_planning_tool.py` | Explicit planning with `write_todos` | `middleware=[TodoListMiddleware()]` (see below) |
-| `03_subagents.py` | Hierarchical delegation and context isolation | `subagents=` |
-| `04_filesystem.py` | Offloading intermediate state to files | Built-in, no new argument |
-| `05_system_prompt.py` | Shaping behavior and boundaries | `system_prompt=` |
-| `06_secure_deep_agent.py` | All four capabilities plus guardrails, writing to a real workspace on disk | `harness.DeepAgentHarness` |
-| `07_security_guardrails.py` | Path-traversal, least-privilege and prompt-injection checks | 29 offline checks; `--live` adds an injection scenario |
-| `08_shallow_agent_limits.py` | Shallow agents and their limitations (p. 192) | A plain ReAct loop at growing horizons: context accumulation (Figure 7.4), cost, accuracy |
-| `09_long_running_agent.py` | Deep Agents are long-running (p. 193) | Asks you a question, waits for approval to publish, survives restarts (SQLite checkpoints) |
-| `10_application_layer.py` | Innovation at the application layer (p. 194) | Same model, same task: one call vs. runtime (ReAct) vs. harness (deep agent) |
+**Chapter 7 companion code: from a bare LangChain Deep Agent to a secure, long-running, measurable agent harness.**
 
-## Run it
+[![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![uv](https://img.shields.io/badge/uv-package%20manager-DE5FE9?logo=uv&logoColor=white)](https://docs.astral.sh/uv/)
+[![LangChain](https://img.shields.io/badge/LangChain-1.6.0-1C3C3C?logo=langchain&logoColor=white)](https://python.langchain.com/)
+[![LangGraph](https://img.shields.io/badge/LangGraph-1.3.2-1C3C3C?logo=langgraph&logoColor=white)](https://langchain-ai.github.io/langgraph/)
+[![Deep Agents](https://img.shields.io/badge/deepagents-0.7.49-0A7E8C)](https://docs.langchain.com/oss/python/deepagents/overview)
+[![OpenAI](https://img.shields.io/badge/OpenAI-gpt--5.6--sol-412991?logo=openai&logoColor=white)](https://platform.openai.com/)
+[![Tavily](https://img.shields.io/badge/Tavily-web%20search-0052FF)](https://tavily.com/)
+[![SQLite](https://img.shields.io/badge/SQLite-checkpoints-003B57?logo=sqlite&logoColor=white)](https://www.sqlite.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](../LICENSE)
 
-You need Python 3.11 or newer, an OpenAI API key, and [uv](https://docs.astral.sh/uv/).
+</div>
 
-```bash
-cd project-agent-harnesses
-cp .env.example .env   # set OPENAI_API_KEY=sk-... (optional: TAVILY_API_KEY, LOCAL_TRACING)
-uv sync
-uv run python 01_bare_agent.py
-uv run python 06_secure_deep_agent.py                 # optional: pass your own question as an argument
-uv run python 07_security_guardrails.py               # offline checks, no API calls
-uv run python 07_security_guardrails.py --live        # + live indirect-injection scenario
-uv run python 08_shallow_agent_limits.py              # horizons 4,8,16 (or e.g. 4,16,32)
-uv run python 09_long_running_agent.py                # interactive; --auto for a scripted human
-uv run python 10_application_layer.py                 # 16 linked reports (or pass a number)
+---
+
+> **Agent = Model + Harness.** The model supplies intelligence. The harness supplies everything else: planning, delegation, context management, durable state, and constraints that actually hold.
+
+This project is one chapter of a larger book repository. It goes from the five scripts printed in the book (**01–05**) to a production-structured harness with security guardrails (**06–07**), then turns the chapter's framing sections into **measured experiments** with a known correct answer (**08–10**).
+
+---
+
+## ✨ Key Features
+
+- 🧭 **Planning tool**: `write_todos` plans that are structured data you can inspect, updated step by step.
+- 🧑‍🤝‍🧑 **Subagents with isolated contexts**: specialists absorb raw tool output; the coordinator only sees results.
+- 📁 **Filesystem as context engine**: intermediate state goes to files (virtual or a real sandboxed directory), not the prompt.
+- 📝 **Engineered system prompts**: identity, scope, a reasoning framework, and trust rules.
+- 🔒 **Security enforced in code, not prompts**:
+  - path-traversal-proof workspace
+  - per-agent tool allowlists that check arguments too
+  - untrusted-content labelling against indirect prompt injection
+  - secret redaction and an audit log
+- ⏸️ **Long-running and human-in-the-loop**: the agent asks you questions and waits for approval before publishing. It pauses, then resumes from a SQLite checkpoint, even in a new process.
+- 📊 **Measured, not claimed**: a benchmark with ground truth scores a one-call setup, a ReAct loop and a deep agent on the same task. It records context size, tokens and accuracy.
+- 🔭 **Local tracing**: a LangSmith-style run tree and JSONL traces, with no account or network required.
+- 🧪 **29 offline guardrail checks** that run without an API key.
+
+---
+
+## 🏗️ Architecture Overview
+
+The full harness (`harness/`, used by **06**, **07** and **09**). Every arrow that crosses a trust boundary passes a policy checkpoint (🛡️).
+
+```mermaid
+flowchart TB
+    U([👤 User]) -->|task| IN["🛡️ Input guard<br/>sanitize, length cap"]
+    IN --> O
+
+    subgraph H["⚙️ DeepAgentHarness"]
+        O["🧭 Orchestrator<br/>write_todos · file tools · task"]
+        R["🔎 web-researcher<br/>web_search · ls/read/write"]
+        W["✍️ report-writer<br/>ls/read/write/edit/glob/grep"]
+        O -->|"🛡️ task (allowlisted subagents)"| R
+        O -->|"🛡️ task"| W
+        R -.->|"🛡️ result labelled untrusted"| O
+        W -.->|"🛡️ result labelled untrusted"| O
+    end
+
+    R -->|"🛡️ tool policy"| T[(🌐 Tavily search)]
+    T -.->|"🛡️ wrapped as untrusted_content"| R
+
+    subgraph FS["📁 WorkspaceBackend: ./workspace (sandboxed)"]
+        RS["/research/"]
+        RP["/reports/"]
+        NT["/notes/"]
+        PB["/published/"]
+    end
+
+    R -->|write| RS
+    W -->|read| RS
+    W -->|write| RP
+    O -->|read all · write| NT
+    O -->|"⏸️ publish_report (human approval)"| PB
+
+    O --> OUT["🛡️ Output guard<br/>secret redaction"] --> U
+    H -.-> TR["🔭 LocalTracer + AuditLog<br/>traces/*.jsonl"]
+    H -.-> CP[("💾 Checkpointer<br/>memory or SQLite")]
 ```
 
-OpenAI is the only model provider. `06` uses Tavily for web search when `TAVILY_API_KEY` is set. Without a key it falls back to a small offline corpus.
-
-## Which model the examples use
-
-Every script imports one shared model object, `from models import model`. `models.py` is the only place a model is named (`openai:gpt-5.6-sol`).
-
-## Differences from the book (latest library versions)
-
-The book was verified against `deepagents==0.6.8`. This project uses the latest releases (`deepagents 0.7.49`, `langchain 1.6.0`, `langgraph 1.3.2`, `langchain-openai 1.8.8`). Exact versions are in `uv.lock`. Two things changed:
-
-- **Planning is now opt-in.** `create_deep_agent` no longer adds `write_todos` by default. `02_planning_tool.py` passes `middleware=[TodoListMiddleware()]` to get it back.
-- **`message.content` is a list of content blocks.** `gpt-5.6-sol` only accepts tool calls with reasoning on the Responses API, and that API returns content blocks. Scripts print `result["messages"][-1].text` instead of `.content`.
-
-## The harness (`harness/`)
-
-| Module | Chapter 7 concept | What it does |
-|---|---|---|
-| `agent.py` | Agent = Model + Harness | `DeepAgentHarness.run(task)`: cleans the input, runs the long-horizon loop (checkpointer, thread id, recursion limit), extracts the plan snapshots and delegations, then guards the output |
-| `prompts.py` | Large system prompt | Orchestrator, researcher and writer prompts. Each covers identity and scope (including what it is *not*), a plan/delegate/offload/synthesize/verify framework, filesystem conventions, and trust rules |
-| `workspace.py` | Filesystem as context engine | `WorkspaceBackend`: a real directory (`./workspace`) behind the built-in `ls` / `read_file` / `write_file` / `edit_file` / `glob` / `grep` tools (`ls` is the `list_dir` equivalent). Rejects `..`, `~`, absolute host paths, null bytes and backslashes. Refuses symlinks and hides `.env` and key files |
-| `guardrails.py` | Agent security | `ToolPolicyMiddleware` authorizes every tool call (name **and** arguments) before it runs. `UntrustedContentMiddleware` wraps search results, file reads and subagent answers in `<untrusted_content source=… trust="untrusted">` and flags injection patterns. Secrets are redacted from output and blocked from writes and search queries. An `AuditLog` records every decision |
-| `tracing.py` | "Watching the agent work" | `LocalTracer`: a local stand-in for LangSmith. It records every model call, tool call and subagent run to `traces/*.jsonl` and prints a run tree. Set `LOCAL_TRACING=true` in `.env` to trace any script (01–07) |
-| `tools.py` | — | `web_search` (Tavily, offline fallback). Only the researcher subagent gets it |
-| `hitl.py` | Pause / ask / resume | `ask_user` (`interrupt()`) and `publish_report` (gated by `interrupt_on`); `DeepAgentHarness` takes `checkpointer=`, `extra_tools=`, `interrupt_on=` and has `resume()` / `pending()` |
-| `corpus.py` | Long-horizon benchmark | Linked incident-report chain with traps, ground truth, and a 0–100 scorer |
-| `metrics.py` | Context accumulation | `ContextMeter`: input tokens per model call, per agent, plus an ASCII chart |
-| `architectures.py` | Framework vs. runtime vs. harness | `run_single_call`, `build_shallow_agent`, `build_deep_agent` |
-
-### Least privilege: privilege narrows at every hop
+### 🔐 Least privilege at every hop
 
 | Agent | Own tools | Can write | Can read |
 |---|---|---|---|
-| orchestrator | none (plans, delegates, synthesizes) | `/reports/`, `/notes/` | whole workspace |
-| `web-researcher` | `web_search`; file tools `ls`, `read_file`, `write_file` only | `/research/` | `/research/` |
-| `report-writer` | none; no web access | `/reports/` | `/research/`, `/reports/` |
+| 🧭 orchestrator | none (plans, delegates, synthesizes) | `/reports/`, `/notes/` | whole workspace |
+| 🔎 `web-researcher` | `web_search`; file tools `ls`, `read_file`, `write_file` only | `/research/` | `/research/` |
+| ✍️ `report-writer` | none, and no web access | `/reports/` | `/research/`, `/reports/` |
 
-Each of these limits is enforced twice: by Deep Agents' `FilesystemPermission` rules and by `ToolPolicyMiddleware`. The workspace backend itself cannot leave its root directory. The default `general-purpose` subagent, which would inherit every tool, is disabled, and the `execute` (shell) and `delete` tools are excluded.
+Each limit is enforced **twice**: once by Deep Agents' `FilesystemPermission` rules and once by the harness's `ToolPolicyMiddleware`. The workspace backend itself cannot leave its root directory. The default `general-purpose` subagent, which would inherit every tool, is disabled, and the `execute` (shell) and `delete` tools are excluded.
 
-`07_security_guardrails.py` proves these limits are enforced in code. A scripted fake model always attempts the attack (writing outside its scope, `../../etc/passwd`, delegating to `general-purpose`, `execute`), and every attempt is denied whatever a real model would have chosen.
+> 🔒 **Security note:** a system prompt *tells* the model the policy; deterministic code *enforces* it. `07_security_guardrails.py` proves this with a scripted model that always attempts the attack, and every attempt is denied whatever a real model would choose.
 
-## The framing sections as experiments (08–10)
+---
 
-Scripts 08 and 10 share one task with a **known correct answer**, so architectures are scored against ground truth rather than judged by eye. `harness/corpus.py` builds a chain of synthetic incident reports, each roughly 1.7k tokens of logs with the facts buried in prose. Each report names the next one, with random IDs, so the work is sequential: the agent can't find report k+1 without reading report k. Two kinds of traps are planted: severities that are downgraded later in a report, and early "suspected" causes that differ from the confirmed root cause. `harness/metrics.py` records the input-token size of every model call, per agent, which is the context-window size at that step.
+## 🔄 Flows
 
-**08: Shallow agents and their limitations.** A plain `create_agent` ReAct loop at 4, 8 and 16 reports. Measured on `gpt-5.6-sol`:
+### 1️⃣ Research flow: `06_secure_deep_agent.py`
 
-| reports | model calls | peak context | total input tokens | score |
-|---|---|---|---|---|
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as 👤 User
+    participant O as 🧭 Orchestrator
+    participant R as 🔎 web-researcher
+    participant W as ✍️ report-writer
+    participant FS as 📁 Workspace
+    U->>O: research question
+    O->>O: write_todos (plan)
+    par one delegation per subtopic
+        O->>R: task(subtopic A, notes path)
+        R->>R: web_search ×1–3 (results wrapped as untrusted)
+        R->>FS: write /research/a.md
+        R-->>O: 3–5 bullets + URLs
+    and
+        O->>R: task(subtopic B, notes path)
+        R->>FS: write /research/b.md
+        R-->>O: 3–5 bullets + URLs
+    end
+    O->>W: task(draft report from notes)
+    W->>FS: read /research/*, write /reports/x.md
+    W-->>O: report path
+    O->>FS: read report, verify against question
+    O-->>U: summary + report path (secrets redacted)
+```
+
+### 2️⃣ Pause, ask, resume: `09_long_running_agent.py`
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as 👤 Human
+    participant A as 🧭 Deep agent
+    participant CP as 💾 SQLite checkpoint
+    U->>A: "Write me a briefing on agent harnesses."
+    A->>CP: save state
+    A-->>U: ⏸️ ask_user: "Who is the audience?"
+    Note over U,CP: process may exit here (--pause-at-first)<br/>and resume later with --resume THREAD_ID
+    U->>A: answer (resume)
+    A->>A: plan → delegate research → draft → verify
+    A-->>U: ⏸️ approve publish_report(/reports/x.md)?
+    U->>A: ❌ reject: "Add a Risks section"
+    A->>A: edit_file, re-verify
+    A-->>U: ⏸️ approve publish_report again?
+    U->>A: ✅ approve
+    A->>A: copy to /published/x.md
+    A-->>U: done: published path
+```
+
+### 3️⃣ Same model, three layers: `10_application_layer.py`
+
+```mermaid
+flowchart LR
+    M{{"🧠 Same model<br/>gpt-5.6-sol"}}
+    M --> L1["1️⃣ Framework building block<br/>all reports pasted in, one call"]
+    M --> L2["2️⃣ Runtime<br/>create_agent ReAct loop:<br/>every report piles into one context"]
+    M --> L3["3️⃣ Harness<br/>create_deep_agent: plan +<br/>analyst subagents + /findings/ files"]
+    L1 --> S[["📊 Score vs. ground truth<br/>calls · peak context · tokens"]]
+    L2 --> S
+    L3 --> S
+```
+
+---
+
+## 🚀 Quick Start
+
+> 💡 **Tip:** you need Python **3.11+**, [uv](https://docs.astral.sh/uv/) and an **OpenAI API key**. A Tavily key is optional: without one, `06` uses a small offline corpus.
+
+**1. Get the code**
+
+```bash
+git clone https://github.com/PacktPublishing/AI-Agents-and-Harnesses-Foundations
+cd AI-Agents-and-Harnesses-Foundations/project-agent-harnesses
+```
+
+**2. Install uv** (skip if you already have it)
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+**3. Configure your keys**
+
+```bash
+cp .env.example .env
+```
+
+Then edit `.env`:
+
+```bash
+OPENAI_API_KEY=sk-...       # required
+TAVILY_API_KEY=tvly-...     # optional: live web search for 06 / 09
+LOCAL_TRACING=true          # optional: run tree + traces/*.jsonl
+```
+
+**4. Install dependencies** (creates an isolated `.venv`)
+
+```bash
+uv sync
+```
+
+**5. Run your first deep agent**
+
+```bash
+uv run python 01_bare_agent.py
+```
+
+> 🔒 **Security warning:** `.env` is gitignored. Never commit it, never paste keys into issues, and rotate any key that has been shared in plain text.
+
+### ⚙️ Configuration
+
+| Variable | Required | Used by | Purpose |
+|---|---|---|---|
+| `OPENAI_API_KEY` | ✅ | all scripts (except offline `07`) | the only model provider |
+| `TAVILY_API_KEY` | ➖ | `06`, `09` | live web search for the researcher subagent |
+| `LOCAL_TRACING` | ➖ | any script | `true` prints a run tree at exit and writes `traces/*.jsonl` |
+
+The model is named in exactly one place, `models.py` (`init_chat_model("openai:gpt-5.6-sol")`). Change that line to use a different OpenAI model.
+
+---
+
+## 🔌 Testing Connectivity
+
+Check each dependency independently before running the longer examples.
+
+**🧪 Offline: harness and guardrails (no API key, no network)**
+
+```bash
+uv run python 07_security_guardrails.py
+# → All 29 offline checks passed.
+```
+
+**🧠 OpenAI: reads `OPENAI_API_KEY` from `.env` through `models.py`**
+
+```bash
+uv run python -c "from models import model; print('OpenAI OK:', model.invoke('Reply with the word pong.').text)"
+# → OpenAI OK: pong
+```
+
+**🌐 Tavily: reads `TAVILY_API_KEY` from `.env`**
+
+```bash
+uv run python -c "from dotenv import load_dotenv; load_dotenv(); from langchain_tavily import TavilySearch; r = TavilySearch(max_results=1).invoke({'query': 'LangChain deep agents'}); print('Tavily OK:', r['results'][0]['url'])"
+# → Tavily OK: https://...
+```
+
+> 💡 **Tip:** keys are only ever loaded from `.env` by `python-dotenv`. They are never hardcoded, and the output guard redacts them if a model ever repeats one.
+
+---
+
+## 🧪 Examples
+
+### 📖 Chapter examples (book pp. 196–213)
+
+| Script | Demonstrates | What changes |
+|---|---|---|
+| `01_bare_agent.py` | The assembled harness and the invoke contract | Nothing, just a model |
+| `02_planning_tool.py` | Explicit planning with `write_todos` | `middleware=[TodoListMiddleware()]` |
+| `03_subagents.py` | Hierarchical delegation and context isolation | `subagents=` |
+| `04_filesystem.py` | Offloading intermediate state to files | Built-in, no new argument |
+| `05_system_prompt.py` | Shaping behavior and boundaries | `system_prompt=` |
+
+### 🔒 Harness & security
+
+| Command | What it does |
+|---|---|
+| `uv run python 06_secure_deep_agent.py ["question"]` | Plan, delegate research, write a sourced report to `workspace/` |
+| `uv run python 07_security_guardrails.py` | 29 offline checks: traversal, authorization, injection labels, redaction |
+| `uv run python 07_security_guardrails.py --live` | Plus a live indirect prompt injection scenario |
+
+### 📊 Measured experiments (book pp. 192–194)
+
+| Command | Book section |
+|---|---|
+| `uv run python 08_shallow_agent_limits.py [4,8,16]` | Shallow agents and their limitations |
+| `uv run python 09_long_running_agent.py [--auto] [--pause-at-first] [--resume ID]` | Deep Agents: pause, ask, resume |
+| `uv run python 10_application_layer.py [16]` | Innovation at the application layer |
+
+> 📘 See [`run.md`](run.md) for every command and flag, where outputs go, and cleanup.
+
+### 📈 Recorded results on `gpt-5.6-sol`
+
+**08: a shallow ReAct loop accumulates context.** The reports form a linked chain, so the work is sequential.
+
+| Reports | Model calls | Peak context | Total input tokens | Score |
+|---:|---:|---:|---:|---:|
 | 4 | 5 | 7,264 | 18,880 | 100 |
 | 8 | 9 | 14,238 | 65,573 | 100 |
 | 16 | 17 | 28,379 | 243,614 | 100 |
 
-Context grows by one report per call, which is the book's Figure 7.4, printed as a bar chart. Four times the work cost 12.9× the input tokens, because every step re-sends the whole history. Accuracy held at this size; cost, latency and the context ceiling are what break first.
+Four times the work cost **12.9×** the tokens, because every step re-sends the whole history. That is the book's Figure 7.4, which the script prints as a chart.
 
-**09: Deep Agents are long-running.** The agent receives a broad request. It calls `ask_user`, which pauses the run with LangGraph `interrupt()`. It then plans, delegates research, and drafts the report. Finally it asks for approval: `publish_report` is listed in `interrupt_on`, so it pauses before running. Reject with feedback, and the agent revises and asks again. Every step is checkpointed to `state/checkpoints.sqlite`, so `--pause-at-first` exits the process and `--resume <thread-id>` continues the same thread in a new one. Both paths were verified, including reject-then-approve.
+**10: same model, same 16 reports, three layers.**
 
-**10: Innovation at the application layer.** Same model, same 16 linked reports, three layers:
+| Layer | Score | Calls | Answering agent's peak context | Total input tokens |
+|---|---:|---:|---:|---:|
+| 1️⃣ One call, everything pasted in | 100 | 1 | 27,706 | 27,706 |
+| 2️⃣ Runtime: ReAct loop | 100 | 17 | 28,205 | 242,194 |
+| 3️⃣ Harness: deep agent | 100 | 35 | **5,685** | 196,304 |
 
-| layer | score | model calls | answering agent's peak context | total input tokens |
-|---|---|---|---|---|
-| framework building block (one call, everything pasted in) | 100 | 1 | 27,706 | 27,706 |
-| runtime: `create_agent` ReAct loop | 100 | 17 | 28,205 | 242,194 |
-| harness: `create_deep_agent` (plan + analyst subagents + files) | 100 | 35 | 5,685 | 196,304 |
+> 💡 **Reading it honestly:** the deep agent keeps its coordinator's context about 5× smaller, because analyst subagents absorb the raw reports and are discarded. At 4 reports, though, the same harness costs about 3.8× *more* than the ReAct loop, so don't over-engineer short tasks. The single call is cheapest only because every report could be fetched up front and fit in one prompt.
 
-The deep agent's per-call chart is a sawtooth. Each analyst subagent reads four reports in its own context, writes findings to `/findings/*.jsonl`, and is discarded. The orchestrator never sees a raw report. At 4 reports the same harness costs about 3.8× more than the ReAct loop, so don't over-engineer short tasks. The single call is cheapest only because every report could be fetched up front and fit in one prompt.
+---
+
+## ⚠️ Differences from the Book
+
+The book was verified on `deepagents==0.6.8`. This project uses the latest releases (exact versions in `uv.lock`). Two behaviors changed:
+
+| Change | What this repo does |
+|---|---|
+| 🧭 `write_todos` is no longer added by default (deepagents ≥ 0.7) | `02` passes `middleware=[TodoListMiddleware()]` |
+| 💬 `gpt-5.6-sol` only accepts tool calls with reasoning on the Responses API, which returns content blocks | Scripts read answers with `.text` instead of `.content` |
+
+See also [`../ERRATA.md`](../ERRATA.md) for corrections to the printed code.
+
+---
+
+## 📁 Repository Structure
+
+```text
+project-agent-harnesses/
+├── 01_bare_agent.py            # bare harness + invoke contract
+├── 02_planning_tool.py         # write_todos plan snapshots
+├── 03_subagents.py             # coordinator → fact-researcher subagent
+├── 04_filesystem.py            # virtual filesystem in agent state
+├── 05_system_prompt.py         # OrderDesk persona: scope and boundaries
+├── 06_secure_deep_agent.py     # full harness: research → report
+├── 07_security_guardrails.py   # 29 offline checks (+ --live injection test)
+├── 08_shallow_agent_limits.py  # p.192: context accumulation vs. horizon
+├── 09_long_running_agent.py    # p.193: ask_user, approval, SQLite resume
+├── 10_application_layer.py     # p.194: one call vs. runtime vs. harness
+├── models.py                   # the ONE place the model is named
+├── harness/
+│   ├── agent.py                # DeepAgentHarness: run / resume / pending
+│   ├── prompts.py              # orchestrator + subagent system prompts
+│   ├── workspace.py            # sandboxed WorkspaceBackend (traversal-proof)
+│   ├── guardrails.py           # tool policy, untrusted labels, redaction, audit
+│   ├── hitl.py                 # ask_user (interrupt) + publish_report (approval)
+│   ├── tools.py                # web_search (Tavily, offline fallback)
+│   ├── tracing.py              # LocalTracer: LangSmith-style local traces
+│   ├── corpus.py               # linked incident reports + ground truth + scorer
+│   ├── metrics.py              # ContextMeter: tokens per call, per agent
+│   └── architectures.py        # single call / ReAct runtime / deep harness
+├── run.md                      # every command and flag
+├── pyproject.toml · uv.lock    # dependencies (uv)
+├── .env.example                # copy to .env
+├── workspace/                  # 🔸 generated: agent files (gitignored)
+├── traces/                     # 🔸 generated: LOCAL_TRACING output (gitignored)
+└── state/                      # 🔸 generated: SQLite checkpoints (gitignored)
+```
+
+---
+
+## 🤝 Contributing
+
+Contributions are welcome. Keep the teaching intent intact:
+
+1. 📖 **Scripts 01–05 mirror the printed book.** Keep them short and linear, and record deliberate deviations in this README or `../ERRATA.md`.
+2. 🧩 **Put reusable logic in `harness/`** and keep `harness/__init__.py` import-free, because `models.py` imports `harness.tracing`.
+3. 🔒 **Security changes need a check.** Add a case to `07_security_guardrails.py`, preferably an offline one using the scripted model.
+4. 🧪 **Before opening a PR**, run the offline checks plus any script you touched:
+
+   ```bash
+   uv run python 07_security_guardrails.py
+   uv run python <the-script-you-changed>.py
+   ```
+
+5. 📊 If you change `harness/corpus.py` defaults, re-run `08` and `10` and update the recorded results above.
+
+> 💡 **Tip:** there is no test suite or linter. Offline `07` is the unit-test layer for `harness/`; everything else is verified against a live model.
+
+---
+
+## 📜 License
+
+Released under the [MIT License](../LICENSE). Copyright © 2026 Packt.
+
+<div align="center">
+
+**Built with 🦜 LangChain · 🕸️ LangGraph · 🤖 Deep Agents · 🧠 OpenAI**
+
+</div>
