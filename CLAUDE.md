@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Teaching code on "Agent Harnesses and Deep Agents" with LangChain/LangGraph. It is one project inside a larger repo; sibling directories (`../project-hello-world`, `../project-search-agent`, `../project-agents-under-the-hood`) hold the other projects.
+Teaching code on "Agent Harnesses and Deep Agents" with LangChain/LangGraph.
 
 Five standalone scripts (01–05) each add one Deep Agents capability on top of `deepagents.create_deep_agent`. They are teaching examples: keep them short, linear, and readable, one capability per script. `06_secure_deep_agent.py` and `07_security_guardrails.py` use the `harness/` package (all four capabilities + security guardrails); `08`–`10` are measured experiments (shallow limits, long-running HITL, framework vs. runtime vs. harness). See README for the module map and recorded results. OpenAI is the only model provider.
 
