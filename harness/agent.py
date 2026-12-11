@@ -20,6 +20,7 @@ The default `general-purpose` subagent (which would inherit every tool) is disab
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -33,7 +34,9 @@ from deepagents import (
     register_harness_profile,
 )
 from langchain.agents.middleware import TodoListMiddleware
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.types import Command, Interrupt
 
 from harness.guardrails import (
     AuditLog,
@@ -103,6 +106,11 @@ class RunResult:
     tracer: LocalTracer
     thread_id: str
     messages: list[Any] = field(repr=False, default_factory=list)
+    interrupts: list[Interrupt] = field(default_factory=list)  # pending human input, if paused
+
+    @property
+    def paused(self) -> bool:
+        return bool(self.interrupts)
 
 
 class DeepAgentHarness:
@@ -114,12 +122,27 @@ class DeepAgentHarness:
         workspace: str | Path = DEFAULT_WORKSPACE,
         recursion_limit: int = 200,
         extra_subagents: list[dict[str, Any]] | None = None,
+        extra_tools: list[Any] | None = None,
+        extra_instructions: str = "",
+        interrupt_on: dict[str, Any] | None = None,
+        checkpointer: BaseCheckpointSaver | None = None,
     ) -> None:
+        """
+        Args:
+            extra_tools: orchestrator tools (e.g. `ask_user`, `publish_report`); they are added to
+                its policy allowlist. Subagents never inherit them.
+            extra_instructions: appended to the orchestrator system prompt.
+            interrupt_on: tools that need human approval before they run (HumanInTheLoopMiddleware).
+            checkpointer: where paused/finished threads live. Defaults to memory; pass a
+                SQLite/Postgres saver to resume a thread from another process, hours later.
+        """
         self.backend = WorkspaceBackend(workspace)
         self.workspace = self.backend.root
         self.audit = AuditLog()
         self.recursion_limit = recursion_limit
-        self.checkpointer = InMemorySaver()  # lets a thread pause/resume across invokes
+        self.checkpointer = checkpointer or InMemorySaver()
+        extra_tools = list(extra_tools or [])
+        extra_tool_names = {t.name for t in extra_tools}
 
         def guards(name: str, policy: ToolPolicy) -> list[Any]:
             # Policy wraps outermost: a denied call never reaches the tool.
@@ -164,8 +187,10 @@ class DeepAgentHarness:
 
         self.agent = create_deep_agent(
             model=model,
-            system_prompt=ORCHESTRATOR_PROMPT,
+            tools=extra_tools,
+            system_prompt=ORCHESTRATOR_PROMPT + (f"\n{extra_instructions}" if extra_instructions else ""),
             subagents=subagents,
+            interrupt_on=interrupt_on,
             backend=self.backend,
             permissions=ORCHESTRATOR_PERMISSIONS,
             middleware=[
@@ -173,7 +198,7 @@ class DeepAgentHarness:
                 *guards(
                     "orchestrator",
                     ToolPolicy(
-                        allowed_tools=READ_TOOLS | WRITE_TOOLS | TODO_TOOLS | {"task"},
+                        allowed_tools=READ_TOOLS | WRITE_TOOLS | TODO_TOOLS | {"task"} | extra_tool_names,
                         write_paths=["/reports/*", "/notes/*"],
                         allowed_subagents={s["name"] for s in subagents},
                     ),
@@ -183,20 +208,55 @@ class DeepAgentHarness:
             name="orchestrator",
         )
 
-    def run(self, task: str, thread_id: str | None = None, tracer: LocalTracer | None = None) -> RunResult:
-        """Run one long-horizon task to completion inside the guardrails."""
+    def run(
+        self,
+        task: str,
+        thread_id: str | None = None,
+        tracer: LocalTracer | None = None,
+        on_event: Callable[[dict], None] | None = None,
+    ) -> RunResult:
+        """Start a long-horizon task. Returns when it finishes or pauses for human input."""
         task = sanitize_user_input(task)
         self.audit.record("user", "input", "allow", detail=task[:200])
-        tracer = tracer or LocalTracer()
         thread_id = thread_id or uuid.uuid4().hex[:12]
-        config = {
+        return self._drive({"messages": [{"role": "user", "content": task}]}, thread_id, tracer, on_event)
+
+    def resume(
+        self,
+        thread_id: str,
+        answers: dict[str, Any],
+        tracer: LocalTracer | None = None,
+        on_event: Callable[[dict], None] | None = None,
+    ) -> RunResult:
+        """Continue a paused thread. `answers` maps each pending interrupt id to its answer."""
+        self.audit.record("user", "input", "allow", detail=f"resume {thread_id}: {str(answers)[:160]}")
+        return self._drive(Command(resume=answers), thread_id, tracer, on_event)
+
+    def pending(self, thread_id: str) -> RunResult:
+        """Load a thread's saved state (e.g. after a restart) without running anything."""
+        return self._result(thread_id, LocalTracer())
+
+    def _config(self, thread_id: str, tracer: LocalTracer) -> dict[str, Any]:
+        return {
             "configurable": {"thread_id": thread_id},
             "callbacks": [tracer],
             "recursion_limit": self.recursion_limit,
         }
-        result = self.agent.invoke({"messages": [{"role": "user", "content": task}]}, config=config)
 
-        messages = result["messages"]
+    def _drive(self, payload: Any, thread_id: str, tracer: LocalTracer | None, on_event: Any) -> RunResult:
+        tracer = tracer or LocalTracer()
+        config = self._config(thread_id, tracer)
+        if on_event:  # stream node-by-node progress, as a long-running agent should
+            for update in self.agent.stream(payload, config=config, stream_mode="updates"):
+                on_event(update)
+        else:
+            self.agent.invoke(payload, config=config)
+        return self._result(thread_id, tracer)
+
+    def _result(self, thread_id: str, tracer: LocalTracer) -> RunResult:
+        snapshot = self.agent.get_state({"configurable": {"thread_id": thread_id}})
+        values = snapshot.values or {}
+        messages = values.get("messages", [])
         plan_updates: list[list[dict[str, Any]]] = []
         delegations: list[dict[str, str]] = []
         for message in messages:
@@ -210,18 +270,19 @@ class DeepAgentHarness:
                             "brief": call["args"].get("description", "")[:160],
                         }
                     )
-        last = messages[-1]
-        answer = str(last.text)
+        interrupts = list(snapshot.interrupts or [])
+        answer = "" if interrupts or not messages else str(messages[-1].text)
         return RunResult(
             answer=guard_output(answer, self.audit),
             plan_updates=plan_updates,
-            final_todos=result.get("todos", []),
+            final_todos=values.get("todos", []),
             delegations=delegations,
             workspace_files=self.list_workspace(),
             audit=self.audit,
             tracer=tracer,
             thread_id=thread_id,
             messages=messages,
+            interrupts=interrupts,
         )
 
     def list_workspace(self) -> list[str]:

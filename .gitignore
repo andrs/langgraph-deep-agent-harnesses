@@ -207,3 +207,6 @@ traces/
 
 # Book study guides (documentation kept outside this repo's code)
 summary/
+
+# Durable agent checkpoints (09_long_running_agent.py)
+state/
