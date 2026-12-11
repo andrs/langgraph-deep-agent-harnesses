@@ -1,6 +1,6 @@
 # 🧰 "El harness aporta todo lo demás": las seis responsabilidades, una a una
 
-> **La idea (capítulo 7):** *"El modelo aporta la inteligencia. El harness aporta todo lo demás: estado duradero, ejecución de herramientas, acceso al entorno, gestión del contexto, bucles de retroalimentación y restricciones que se mantienen."*
+> **La idea:** *"El modelo aporta la inteligencia. El harness aporta todo lo demás: estado duradero, ejecución de herramientas, acceso al entorno, gestión del contexto, bucles de retroalimentación y restricciones que se mantienen."*
 >
 > **Cómo se ha implementado:** con el paquete [`harness/`](../harness/), y sobre todo con la clase `DeepAgentHarness` de [`harness/agent.py`](../harness/agent.py). El modelo se nombra en **una sola línea** ([`models.py:15`](../models.py#L15)); todo lo demás del proyecto es harness. Este documento recorre las seis responsabilidades de la frase y, para cada una, explica **qué significa**, **dónde está en el código**, **cómo se verifica** y **qué falta**.
 
@@ -205,7 +205,7 @@ Todas las herramientas de archivo de Deep Agents pasan por un único punto, `_re
 
 ## 6. 🧠 Gestión del contexto
 
-**Qué significa:** el harness decide **qué entra en la ventana de contexto en cada llamada al modelo**. Es la respuesta directa al *context rot* del capítulo: en un bucle ReAct cada observación se queda para siempre.
+**Qué significa:** el harness decide **qué entra en la ventana de contexto en cada llamada al modelo**. Es la respuesta directa al *context rot*: en un bucle ReAct cada observación se queda para siempre.
 
 ### Qué hay ya
 
