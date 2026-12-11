@@ -201,7 +201,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
-# Chapter 7 harness runtime artifacts
+# Harness runtime artifacts
 workspace/
 traces/
 

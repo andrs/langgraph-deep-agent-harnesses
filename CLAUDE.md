@@ -4,9 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Companion code for Chapter 7 ("Agent Harnesses and Deep Agents") of a book on AI agents with LangChain/LangGraph. It is one project inside a larger book repo; sibling directories (`../project-hello-world`, `../project-search-agent`, `../project-agents-under-the-hood`) hold earlier chapters, and `../ERRATA.md` lists places where the repo intentionally differs from the printed book's code (check it before "fixing" code to match the book).
+Companion code on "Agent Harnesses and Deep Agents" for a book on AI agents with LangChain/LangGraph. It is one project inside a larger book repo; sibling directories (`../project-hello-world`, `../project-search-agent`, `../project-agents-under-the-hood`) hold the other projects, and `../ERRATA.md` lists places where the repo intentionally differs from the printed book's code (check it before "fixing" code to match the book).
 
-Five standalone scripts (01–05) each add one Deep Agents capability on top of `deepagents.create_deep_agent`. They are teaching examples: keep them short, linear, and readable — they mirror code printed in the book, so changes should stay faithful to what the chapter shows. `06_secure_deep_agent.py` and `07_security_guardrails.py` use the `harness/` package (all four capabilities + security guardrails); `08`–`10` are measured experiments for pp. 192–194 (shallow limits, long-running HITL, framework vs. runtime vs. harness). See README for the module map and recorded results. OpenAI is the only model provider.
+Five standalone scripts (01–05) each add one Deep Agents capability on top of `deepagents.create_deep_agent`. They are teaching examples: keep them short, linear, and readable — they mirror code printed in the book, so changes should stay faithful to what the book shows. `06_secure_deep_agent.py` and `07_security_guardrails.py` use the `harness/` package (all four capabilities + security guardrails); `08`–`10` are measured experiments for pp. 192–194 (shallow limits, long-running HITL, framework vs. runtime vs. harness). See README for the module map and recorded results. OpenAI is the only model provider.
 
 ## Commands
 
@@ -40,4 +40,4 @@ There is no test suite, linter, or build step. `07_security_guardrails.py` (offl
 
 - Versions: `pyproject.toml` uses latest-at-time minimums (`deepagents>=0.7.49`, `langchain>=1.6.0`, `langgraph>=1.3.2`, `langchain-openai>=1.8.8`); `uv.lock` is authoritative. The book was verified on `deepagents==0.6.8`, so behavior differences are listed in README ("Differences from the book"). Deep Agents APIs move quickly.
 - `gpt-5.6-sol` rejects tool calls with reasoning on Chat Completions, so the model must use the Responses API — final answers are content-block lists; read them with `.text`, not `.content`.
-- `summary/` holds generated study guides of book Chapters 2–7 (English `chapter_NN_*.md` plus Spanish `*_es.md` translations). They are documentation, not code; English and Spanish versions are meant to stay structurally parallel with identical code blocks.
+- `summary/` (gitignored) holds generated study guides of the book (English files plus Spanish `*_es.md` translations). They are documentation, not code; English and Spanish versions are meant to stay structurally parallel with identical code blocks.

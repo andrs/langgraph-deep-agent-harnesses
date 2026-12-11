@@ -2,7 +2,7 @@
 
 # 🤖 Agent Harnesses & Deep Agents
 
-**Chapter 7 companion code: from a bare LangChain Deep Agent to a secure, long-running, measurable agent harness.**
+**From a bare LangChain Deep Agent to a secure, long-running, measurable agent harness.**
 
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![uv](https://img.shields.io/badge/uv-package%20manager-DE5FE9?logo=uv&logoColor=white)](https://docs.astral.sh/uv/)
@@ -20,7 +20,7 @@
 
 > **Agent = Model + Harness.** The model supplies intelligence. The harness supplies everything else: planning, delegation, context management, durable state, and constraints that actually hold.
 
-This project is one chapter of a larger book repository. It goes from the five scripts printed in the book (**01–05**) to a production-structured harness with security guardrails (**06–07**), then turns the chapter's framing sections into **measured experiments** with a known correct answer (**08–10**).
+This project is part of a larger book repository. It goes from the five scripts printed in the book (**01–05**) to a production-structured harness with security guardrails (**06–07**), then turns the book's framing sections into **measured experiments** with a known correct answer (**08–10**).
 
 ---
 
@@ -253,7 +253,7 @@ uv run python -c "from dotenv import load_dotenv; load_dotenv(); from langchain_
 
 ## 🧪 Examples
 
-### 📖 Chapter examples (book pp. 196–213)
+### 📖 Book examples (pp. 196–213)
 
 | Script | Demonstrates | What changes |
 |---|---|---|

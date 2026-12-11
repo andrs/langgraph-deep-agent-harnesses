@@ -1,6 +1,6 @@
 """Deterministic security guardrails, enforced in code rather than described in a prompt.
 
-Chapter 7's design rule: *enforce policy at every point where trust changes hands.*
+The design rule: *enforce policy at every point where trust changes hands.*
 
     user input ──► [sanitize_user_input] ──► agent
     tool call  ──► [ToolPolicyMiddleware: authorize name + arguments] ──► tool

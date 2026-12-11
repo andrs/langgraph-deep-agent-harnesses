@@ -1,7 +1,7 @@
 [project]
 name = "agent-harnesses"
 version = "0.1.0"
-description = "Chapter 7: Agent Harnesses and Deep Agents"
+description = "Agent Harnesses and Deep Agents"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [

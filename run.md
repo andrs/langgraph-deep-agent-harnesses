@@ -40,7 +40,7 @@ Expect `All 29 offline checks passed.`
 
 ## 5. Run every example
 
-### Chapter examples, 01–05 (pp. 196–213)
+### Book examples, 01–05 (pp. 196–213)
 
 | Command | What it does | API |
 |---|---|---|

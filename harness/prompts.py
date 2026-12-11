@@ -1,6 +1,6 @@
 """System prompts for the research harness.
 
-They follow the chapter's five principles: identity and scope (including what the agent
+They follow five system-prompt principles: identity and scope (including what the agent
 is NOT), goals over tool scripts, a reasoning framework instead of a flowchart, heuristic
 boundaries, and efficient language. They sit on top of the Deep Agents base prompt,
 which already covers how to use write_todos, the file tools and `task`.
